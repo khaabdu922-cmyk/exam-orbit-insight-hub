@@ -54,7 +54,7 @@ export function AppShell({ children, title, actions }: { children: ReactNode; ti
   return (
     <div className="min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0">
       <a href="#ana-icerik" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-card focus:p-3 focus:text-primary">İçeriğe geç</a>
-      <header className="bg-hero text-primary-foreground">
+      <header className="sticky top-0 z-30 bg-hero text-primary-foreground">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 pb-5 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:pb-4 sm:pt-6">
           <Link to="/panel" className="min-w-0">
             <p className="truncate text-[11px] font-semibold uppercase text-gold sm:text-xs">{region ?? "Mıntıka"}</p>
