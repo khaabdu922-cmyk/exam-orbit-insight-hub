@@ -33,3 +33,5 @@
 - [x] Kursa özel paylaşım linki: kendi öğrencileri + diğer kursların yalnız sırası
 - [x] Kurs sorumlusu analizi: zayıf noktalar ve somut geliştirme önerileri (telefon kontrol edildi)
 - [x] Her kursa yöneticinin belirlediği Gmail adresiyle Google girişi; atama ve silme telefonda doğrulandı
+
+- [ ] Ayarlar'dan 1., 2. ve 3. seviye cetvel derslerini ve yazılarını düzenle; dolu ve boş PDF'lere uygula, kaydetme ve indirmeyi doğrula

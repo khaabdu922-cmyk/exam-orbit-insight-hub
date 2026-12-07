@@ -63,6 +63,7 @@ export const errorText = (e: { name: string; category: ErrorCategory; count: num
 
 // ---------- Paper-style exam sheet ----------
 import { kiraatColumns, mergeLabels, sheetRows, sheetTitle, emptyInfo, type SheetErrorType, type SheetInfo, type SheetResult } from "./sheet";
+import { resolveLevelSheet } from "./sheet-levels";
 
 export interface SheetSources {
   exam: { exam_month: number };
@@ -78,10 +79,10 @@ export interface SheetSources {
 
 /** One sheet per course that has students, in the paper layout. */
 export function sheetPdfInputs(src: SheetSources) {
-  const labels = mergeLabels(src.settings?.labels);
   const { harf, tecvid } = kiraatColumns(src.errorTypes);
   return src.courses
     .map((c) => {
+      const { labels, level, subjects, extraSubjects } = resolveLevelSheet(src.settings?.labels, c.group_level ?? "");
       const list = src.students.filter((s) => s.course_id === c.id);
       const rows = sheetRows(list, src.blank ? [] : src.results.filter((r) => r.course_id === c.id));
       const info = src.blank ? emptyInfo() : src.sheets.find((s) => s.course_id === c.id) ?? emptyInfo();
@@ -92,7 +93,9 @@ export function sheetPdfInputs(src: SheetSources) {
         mintika: src.settings?.regionName ?? "",
         kurum: c.name,
         grupMesulu: c.group_leader ?? "",
-        grupSeviyesi: c.group_level ?? "",
+        grupSeviyesi: level?.name ?? c.group_level ?? "",
+        subjects,
+        extraSubjects,
         harf: harf.map((t) => ({ id: t.id, name: t.name })),
         tecvid: tecvid.map((t) => ({ id: t.id, name: t.name })),
         info,

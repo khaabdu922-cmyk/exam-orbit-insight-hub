@@ -37,3 +37,4 @@ use the editor.
 - Sheet texts and error snapshots are shared through `src/lib/sheet.ts`; retain saved deductions when editing old results so settings cannot silently rewrite historical scores.
 - The exam detail route delegates result writes to SheetPhotoImport and keeps PDF exports separate, so photo review is the single entry path without duplicate draft state.
 - Keep primary mobile navigation and the secondary-page sheet in AppShell, using shared Button controls; every existing section stays reachable without crowding the bottom bar.
+- Store level-specific printable sheet configurations under `sheet_labels._levels` and resolve them in `sheet-levels.ts` through each course's saved group level; preserve shared labels on every settings write so both PDF entry points use the same configuration without changing historical scoring.

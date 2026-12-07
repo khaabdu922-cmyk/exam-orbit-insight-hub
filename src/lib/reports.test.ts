@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sheetCourses, sheetPdfInputs } from "./reports";
 import { emptyInfo } from "./sheet";
+import { readLevelSheets, writeLevelSheets } from "./sheet-levels";
 import type { ResultRow } from "./scoring";
 
 const row = (student_id: string, course_id: string, total: number, extra: Partial<ResultRow> = {}): ResultRow => ({
@@ -29,6 +30,22 @@ describe("printable sheets", () => {
     expect(sheet?.rows[0]?.kiraat).toBe(100);
     expect(sheet?.info.examiner).toBe("İmtihan Mesulü");
     expect(sheet?.info.exam_date).toBe("2026-10-14");
+  });
+  it("uses the course level in both filled and blank PDFs without changing saved scores", () => {
+    const levels = readLevelSheets({});
+    const level = levels.find((item) => item.id === "2");
+    const extra = level?.extraSubjects[0];
+    if (!level || !extra) throw new Error("Missing level 2");
+    extra.name = "Hadis";
+    level.labels = { titleSuffix: "SEVİYE 2 CETVELİ" };
+    const input = { ...sources, courses: [{ ...sources.courses[0], id: "c1", name: "Merkez", group_level: "2" }], settings: { ...sources.settings, labels: writeLevelSheets({}, levels) } };
+    for (const blank of [false, true]) {
+      const sheet = sheetPdfInputs({ ...input, blank })[0];
+      expect(sheet?.subjects.length).toBe(4);
+      expect(sheet?.extraSubjects.map((subject) => subject.name)).toEqual(["Hadis"]);
+      expect(sheet?.title).toBe("EKİM SEVİYE 2 CETVELİ");
+      if (!blank) expect(sheet?.rows[0]?.total).toBe(90);
+    }
   });
 });
 

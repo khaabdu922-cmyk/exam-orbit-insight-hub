@@ -19,6 +19,8 @@ import { CATEGORY_LABELS, type ErrorCategory } from "@/lib/scoring";
 import { mergeLabels, type SheetLabelKey, type SheetLabels } from "@/lib/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { CourseRow } from "@/lib/data";
+import { LevelSheetSettings } from "@/components/LevelSheetSettings";
+import { readLevelSheets } from "@/lib/sheet-levels";
 
 export const Route = createFileRoute("/_authenticated/ayarlar")({
   head: () => ({
@@ -78,6 +80,7 @@ function SettingsPage() {
       <div className="space-y-6">
         <RegionSettings />
         <CourseSheetSettings />
+        <LevelSheetSettings />
         <SheetTextSettings />
         <ErrorTypeSettings />
         <ManagerSettings />
@@ -118,6 +121,8 @@ function RegionSettings() {
 
 function CourseSheetRow({ course }: { course: CourseRow }) {
   const qc = useQueryClient();
+  const { data: settings } = useQuery(settingsQuery);
+  const levels = readLevelSheets(settings?.sheet_labels);
   const [leader, setLeader] = useState(course.group_leader);
   const [level, setLevel] = useState(course.group_level);
   const [busy, setBusy] = useState(false);
@@ -133,7 +138,7 @@ function CourseSheetRow({ course }: { course: CourseRow }) {
   return <form onSubmit={save} className="grid items-end gap-3 border-b py-4 sm:grid-cols-3">
     <h3 className="font-semibold sm:col-span-3">{course.name}</h3>
     <label className="space-y-1 text-sm">Grup Mesulü<Input aria-label={`${course.name} Grup Mesulü`} value={leader} onChange={(e) => setLeader(e.target.value)} maxLength={100} /></label>
-    <label className="space-y-1 text-sm">Grup Seviyesi<Input aria-label={`${course.name} Grup Seviyesi`} value={level} onChange={(e) => setLevel(e.target.value)} maxLength={100} /></label>
+    <label className="min-w-0 space-y-1 text-sm">Grup Seviyesi<Select value={level || "none"} onValueChange={(value) => setLevel(value === "none" ? "" : value)}><SelectTrigger className="w-full" aria-label={`${course.name} Grup Seviyesi`}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Seviye seçilmedi</SelectItem>{levels.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}{level && !levels.some((item) => item.id === level) && <SelectItem value={level}>{level}</SelectItem>}</SelectContent></Select></label>
     <Button type="submit" variant="outline" disabled={busy || (leader.trim() === course.group_leader && level.trim() === course.group_level)}><Save /> Kaydet</Button>
   </form>;
 }
@@ -152,7 +157,9 @@ function SheetTextSettings() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.from("app_settings").update({ sheet_labels: mergeLabels(labels), updated_at: new Date().toISOString() }).eq("id", 1);
+    const { data: latest, error: readError } = await supabase.from("app_settings").select("sheet_labels").eq("id", 1).single();
+    if (readError) { setBusy(false); toast.error("Cetvel yazıları kaydedilemedi"); return; }
+    const { error } = await supabase.from("app_settings").update({ sheet_labels: { ...(latest.sheet_labels && typeof latest.sheet_labels === "object" && !Array.isArray(latest.sheet_labels) ? latest.sheet_labels : {}), ...mergeLabels(labels) }, updated_at: new Date().toISOString() }).eq("id", 1);
     setBusy(false);
     if (error) { toast.error("Cetvel yazıları kaydedilemedi"); return; }
     toast.success("Cetvel yazıları kaydedildi");

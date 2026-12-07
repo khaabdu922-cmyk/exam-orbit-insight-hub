@@ -3,6 +3,7 @@ import { jsPDF } from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
 import { fmt, trUpper } from "./format";
 import { sheetDate, type SheetInfo, type SheetLabels, type SheetRowData } from "./sheet";
+import { CORE_SUBJECTS, type CoreSubject, type ExtraSheetSubject } from "./sheet-levels";
 
 const GREEN: [number, number, number] = [31, 92, 72];
 const GOLD: [number, number, number] = [196, 152, 60];
@@ -100,6 +101,8 @@ export interface ExamSheetPdfInput {
   tecvid: { id: string; name: string }[];
   info: SheetInfo;
   rows: SheetRowData[];
+  subjects?: CoreSubject[];
+  extraSubjects?: ExtraSheetSubject[];
 }
 
 type RGB = [number, number, number];
@@ -330,6 +333,67 @@ function drawSheetPage(doc: jsPDF, d: ExamSheetPdfInput, pageRows: SheetRowData[
   }
 }
 
+/** Flexible subject columns for level sheets; extra-subject cells remain writable on paper. */
+function drawLevelSheetPage(doc: jsPDF, d: ExamSheetPdfInput, rows: SheetRowData[], firstNo: number) {
+  const L = d.labels;
+  doc.setFillColor(...S_KIRAAT);
+  doc.rect(36, 22, 784, 19, "F");
+  txt(doc, d.title, 428, 35, 10, { bold: true, align: "center", maxW: 770 });
+  const info: [string, string][] = [[L.bolge, d.bolge], [L.mintika, d.mintika], [L.kurum, d.kurum], [L.grupMesulu, d.grupMesulu], [L.grupSeviyesi, d.grupSeviyesi]];
+  info.forEach(([label, value], i) => txt(doc, `${label}: ${value}`, 36, 55 + i * 11, 8, { maxW: 770 }));
+  type Column = { name: string; value: (row: SheetRowData) => string };
+  type Group = { title: string; columns: Column[] };
+  const score = (name: string, key: CoreSubject): Column => ({ name, value: (row) => num(row[key]) });
+  const mark = (name: string, key: keyof SheetRowData["marks"]): Column => ({ name, value: (row) => row.marks[key] });
+  const groups: Group[] = [];
+  for (const subject of d.subjects ?? CORE_SUBJECTS) {
+    if (subject === "kiraat") groups.push({ title: `${L.kiraatTitle}\n${L.kiraatLine}`, columns: [...d.harf, ...d.tecvid].map((error) => ({ name: error.name, value: (row: SheetRowData) => row.counts[error.id] ? String(row.counts[error.id]) : "" })).concat([score(`${L.kiraatPuan}\n${L.kiraatMax}`, "kiraat")]) });
+    if (subject === "ezber") groups.push({ title: `${L.ezberTitle}\n${L.ezberLine1}\n${L.ezberLine2}`, columns: [mark(L.ezberPart1, "ezber1"), mark(L.ezberPart2, "ezber2"), score(`${L.ezberPuan}\n${L.ezberMax}`, "ezber")] });
+    if (subject === "ilmihal") groups.push({ title: L.ilmihalTitle, columns: [mark(`${L.ilmihalSual1}\n${L.ilmihalSualMax1}`, "ilmihal1"), mark(`${L.ilmihalSual2}\n${L.ilmihalSualMax2}`, "ilmihal2"), score(`${L.ilmihalPuan}\n${L.ilmihalMax}`, "ilmihal")] });
+    if (subject === "siyer") groups.push({ title: L.siyerTitle, columns: [mark(`${L.siyerSual1}\n${L.siyerSualMax1}`, "siyer1"), mark(`${L.siyerSual2}\n${L.siyerSualMax2}`, "siyer2"), score(`${L.siyerPuan}\n${L.siyerMax}`, "siyer")] });
+  }
+  for (const extra of d.extraSubjects ?? []) groups.push({ title: `${extra.name}${extra.description ? `\n${extra.description}` : ""}`, columns: [{ name: extra.question1, value: () => "" }, { name: extra.question2, value: () => "" }, { name: `${extra.name} PUANI\n${extra.maximum}`, value: () => "" }] });
+  const columns = groups.flatMap((group) => group.columns);
+  const head: RowInput[] = [
+    [{ content: L.sira, rowSpan: 2 }, { content: L.adiSoyadi, rowSpan: 2 }, ...groups.map((group) => ({ content: group.title, colSpan: group.columns.length }))],
+    columns.map((column) => column.name),
+  ];
+  autoTable(doc, {
+    startY: 114, margin: { left: 36, right: 22, bottom: 45 }, tableWidth: 784, theme: "grid",
+    head,
+    body: Array.from({ length: ROWS_PER_PAGE }, (_, i) => {
+      const row = rows[i];
+      return [String(firstNo + i), row?.name ?? "", ...columns.map((column) => row ? column.value(row) : "")];
+    }),
+    styles: { font: "NotoSans", fontSize: 6, cellPadding: 2, minCellHeight: ROW_H, textColor: S_INK, lineColor: S_GRID, lineWidth: 0.4, halign: "center", overflow: "linebreak" },
+    headStyles: { fillColor: S_TEAL, textColor: S_INK, fontStyle: "bold", lineColor: S_LINE, lineWidth: 0.7 },
+    columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 145, halign: "left", fontStyle: "bold", fontSize: 7 } },
+    rowPageBreak: "avoid",
+  });
+  let y = lastY(doc) + 12;
+  if (y + 82 > doc.internal.pageSize.getHeight() - 20) { doc.addPage(); y = 35; }
+  txt(doc, `${L.examiner}: ${d.info.examiner}`, 36, y, 7, { maxW: 540 });
+  txt(doc, `${L.examDate}: ${sheetDate(d.info.exam_date)}`, 590, y, 7, { maxW: 225 });
+  const notes: [string, string][] = [];
+  for (const subject of d.subjects ?? CORE_SUBJECTS) {
+    if (subject === "kiraat") notes.push([L.noteYuzune, d.info.note_yuzune]);
+    if (subject === "ezber") notes.push([L.noteEzber, d.info.note_ezber]);
+    if (subject === "ilmihal") notes.push([L.noteIlmihal, d.info.note_ilmihal]);
+    if (subject === "siyer") notes.push([L.noteSiyer, d.info.note_siyer]);
+  }
+  for (const extra of d.extraSubjects ?? []) notes.push([extra.name, ""]);
+  const width = 784 / Math.max(1, notes.length);
+  notes.forEach(([label, value], i) => {
+    const x = 36 + i * width;
+    doc.setDrawColor(...S_LINE); doc.rect(x, y + 7, width, 32);
+    txt(doc, label, x + 3, y + 16, 6.5, { maxW: width - 6 });
+    wrapped(doc, value, x + 3, y + 24, width - 6, 2, 6);
+  });
+  doc.setDrawColor(...S_LINE); doc.rect(36, y + 44, 784, 36);
+  txt(doc, L.noteGenel, 39, y + 53, 6.5, { maxW: 778 });
+  wrapped(doc, d.info.note_genel, 39, y + 62, 778, 2, 6);
+}
+
 /** One or more course sheets; each course gets as many pages as it needs (20 rows per page). */
 export async function examSheetPdf(sheets: ExamSheetPdfInput[]) {
   const doc = await newDoc("landscape", "pt");
@@ -339,7 +403,10 @@ export async function examSheetPdf(sheets: ExamSheetPdfInput[]) {
     for (let p = 0; p < pages; p++) {
       if (!first) doc.addPage();
       first = false;
-      drawSheetPage(doc, d, d.rows.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE), p * ROWS_PER_PAGE + 1);
+      const rows = d.rows.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE);
+      const flexible = (d.extraSubjects?.length ?? 0) > 0 || (d.subjects && (d.subjects.length !== CORE_SUBJECTS.length || !CORE_SUBJECTS.every((key) => d.subjects?.includes(key))));
+      if (flexible) drawLevelSheetPage(doc, d, rows, p * ROWS_PER_PAGE + 1);
+      else drawSheetPage(doc, d, rows, p * ROWS_PER_PAGE + 1);
     }
   }
   return doc;
