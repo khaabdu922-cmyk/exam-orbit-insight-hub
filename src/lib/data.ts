@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Course, Exam, KiraatError, ResultRow, Student, ErrorCategory } from "./scoring";
-import { getRankings, getSheetSettings } from "./app.functions";
+import { getRankings } from "./app.functions";
 import { toMarks, type SheetInfo, type SheetMarks } from "./sheet";
 
 async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
@@ -169,10 +169,22 @@ export const rankingsQuery = queryOptions({
   queryFn: () => getRankings(),
 });
 
-/** Region, Bölge and the sheet's printed texts; readable by every signed-in user. */
+/** Region, Bölge and the sheet's printed texts; read with the current browser session. */
 export const sheetSettingsQuery = queryOptions({
   queryKey: ["sheet-settings"],
-  queryFn: () => getSheetSettings(),
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("app_settings")
+      .select("region_name, bolge_name, sheet_labels")
+      .eq("id", 1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return {
+      regionName: data?.region_name ?? "Mıntıka",
+      bolgeName: data?.bolge_name ?? "",
+      labels: (data?.sheet_labels ?? {}) as Record<string, string>,
+    };
+  },
   staleTime: 60_000,
 });
 
